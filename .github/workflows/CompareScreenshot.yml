@@ -1,0 +1,32 @@
+name: CompareScreenshot
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  compare-screenshot-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Prepare artifacts
+        run: |
+          mkdir -p screenshot-diff
+          cp poc_payload.txt screenshot-diff/comment.txt
+          printf '1\n' > NR
+
+      - name: Upload screenshot diff artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshot-diff
+          path: screenshot-diff/
+
+      - name: Upload PR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr
+          path: NR

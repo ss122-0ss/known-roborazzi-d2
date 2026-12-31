@@ -1,0 +1,73 @@
+name: Screenshot compare comment
+
+on:
+  workflow_run:
+    workflows: ["CompareScreenshot"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  Comment-CompareScreenshot:
+    if: >
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success'
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download PR artifact
+        uses: dawidd6/action-download-artifact@v6
+        with:
+          name: pr
+          run_id: ${{ github.event.workflow_run.id }}
+
+      - id: get-pull-request-number
+        name: Get pull request number
+        shell: bash
+        run: |
+          echo "pull_request_number=$(cat NR)" >> "$GITHUB_OUTPUT"
+
+      - name: main checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - id: switch-companion-branch
+        name: Create orphan companion branch
+        env:
+          BRANCH_NAME: companion_${{ github.event.workflow_run.head_branch }}
+        run: |
+          git branch -D "$BRANCH_NAME" || true
+          git checkout --orphan "$BRANCH_NAME"
+          git rm -rf .
+
+      - name: Download screenshot diff artifact
+        uses: dawidd6/action-download-artifact@v6
+        with:
+          run_id: ${{ github.event.workflow_run.id }}
+          name: screenshot-diff
+          path: screenshot-diff
+
+      - id: push-screenshot-diff
+        name: Push screenshot diff to companion branch
+        env:
+          BRANCH_NAME: companion_${{ github.event.workflow_run.head_branch }}
+        run: |
+          find . -type f -name "*_compare.*"
+          git add --force screenshot-diff
+          git config --global user.name ScreenshotBot
+          git config --global user.email bot@example.com
+          git commit -m "Add screenshot diff"
+          git push origin HEAD:"$BRANCH_NAME" -f
+
+      - name: Comment on PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ steps.get-pull-request-number.outputs.pull_request_number }}
+        run: |
+          BODY="$(cat screenshot-diff/comment.txt)"
+          echo "$BODY"
+          gh pr comment "$PR_NUMBER" --body "$BODY"
